@@ -1,0 +1,262 @@
+﻿<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskFlow Board</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <main class="app-shell">
+        <section class="hero">
+            <div>
+                <p class="eyebrow">Personal Productivity Hub</p>
+                <h1>TaskFlow Board</h1>
+                <p class="subtitle">
+                    Search, sort, edit, prioritize, schedule, categorize, and keep your tasks saved locally between restarts.
+                </p>
+            </div>
+            <button class="theme-btn" id="themeToggle" type="button">Toggle Dark Mode</button>
+        </section>
+
+        <section class="content">
+            <div class="stats-grid">
+                <article class="stat-card">
+                    <span class="stat-label">Total</span>
+                    <div class="stat-value">{{ stats.total }}</div>
+                    <div class="stat-note">Everything on your board</div>
+                </article>
+                <article class="stat-card">
+                    <span class="stat-label">Active</span>
+                    <div class="stat-value">{{ stats.active }}</div>
+                    <div class="stat-note">Still in progress</div>
+                </article>
+                <article class="stat-card">
+                    <span class="stat-label">Completed</span>
+                    <div class="stat-value">{{ stats.done }}</div>
+                    <div class="stat-note">{{ stats.completion_rate }}% finished</div>
+                </article>
+                <article class="stat-card">
+                    <span class="stat-label">High Priority</span>
+                    <div class="stat-value">{{ stats.high_priority }}</div>
+                    <div class="stat-note">Needs attention first</div>
+                </article>
+                <article class="stat-card">
+                    <span class="stat-label">Due Today</span>
+                    <div class="stat-value">{{ stats.due_today }}</div>
+                    <div class="stat-note">Tasks scheduled for today</div>
+                </article>
+            </div>
+
+            <div class="board">
+                <div class="main-column">
+                    <div class="panel">
+                        <h2>Add Task</h2>
+                        <form method="post" action="{{ url_for('add_todo') }}" class="add-grid form-row">
+                            <input type="hidden" name="filter" value="{{ filter }}">
+                            <input type="hidden" name="q" value="{{ search_query }}">
+                            <input type="hidden" name="sort" value="{{ sort_by }}">
+                            <input type="text" name="task" placeholder="Task" required autocomplete="off" aria-label="Task description">
+                            <input type="date" name="due_date" aria-label="Due date">
+                            <select name="priority" aria-label="Priority">
+                                <option value="high">High priority</option>
+                                <option value="medium" selected>Medium priority</option>
+                                <option value="low">Low priority</option>
+                            </select>
+                            <button class="primary-btn" type="submit">Add Task</button>
+                        </form>
+                    </div>
+
+                    <div class="panel">
+                        <h2>Controls</h2>
+                        <div class="search-row">
+                            <form method="get" action="{{ url_for('index') }}" class="search-form">
+                                <div class="controls-grid form-row">
+                                    <input type="hidden" name="filter" value="{{ filter }}">
+                                    <input type="text" name="q" value="{{ search_query }}" placeholder="Search by task or category..." aria-label="Search tasks">
+                                    <select id="sort-select" name="sort" aria-label="Sort tasks" onchange="this.form.submit()">
+                                        <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Newest first</option>
+                                        <option value="oldest" {% if sort_by == 'oldest' %}selected{% endif %}>Oldest first</option>
+                                        <option value="priority" {% if sort_by == 'priority' %}selected{% endif %}>Priority</option>
+                                        <option value="status" {% if sort_by == 'status' %}selected{% endif %}>Status</option>
+                                    </select>
+                                </div>
+                            </form>
+                            <a class="action-link" href="{{ url_for('index', filter=filter, sort=sort_by) }}">Clear Search</a>
+                        </div>
+
+                        <div style="height: 14px;"></div>
+
+                        <nav class="filter-nav" aria-label="Filters">
+                            <a class="pill {% if filter == 'all' %}active{% endif %}" href="{{ url_for('index', filter='all', q=search_query, sort=sort_by) }}">All</a>
+                            <a class="pill {% if filter == 'active' %}active{% endif %}" href="{{ url_for('index', filter='active', q=search_query, sort=sort_by) }}">Active</a>
+                            <a class="pill {% if filter == 'done' %}active{% endif %}" href="{{ url_for('index', filter='done', q=search_query, sort=sort_by) }}">Done</a>
+                        </nav>
+
+                        <div style="height: 14px;"></div>
+
+                        <div class="bulk-actions">
+                            <form method="post" action="{{ url_for('bulk_action', action='complete') }}">
+                                <input type="hidden" name="filter" value="{{ filter }}">
+                                <input type="hidden" name="q" value="{{ search_query }}">
+                                <input type="hidden" name="sort" value="{{ sort_by }}">
+                                <button class="soft-btn" type="submit">Mark All Done</button>
+                            </form>
+                            <form method="post" action="{{ url_for('bulk_action', action='reset') }}">
+                                <input type="hidden" name="filter" value="{{ filter }}">
+                                <input type="hidden" name="q" value="{{ search_query }}">
+                                <input type="hidden" name="sort" value="{{ sort_by }}">
+                                <button class="ghost-btn" type="submit">Reset Status</button>
+                            </form>
+                            {% if stats.done > 0 %}
+                                <a class="pill" href="{{ url_for('clear_done', filter=filter, q=search_query, sort=sort_by) }}">Clear Completed</a>
+                            {% endif %}
+                            {% if stats.total > 0 %}
+                                <form method="post" action="{{ url_for('bulk_action', action='delete-all') }}">
+                                    <input type="hidden" name="filter" value="{{ filter }}">
+                                    <input type="hidden" name="q" value="{{ search_query }}">
+                                    <input type="hidden" name="sort" value="{{ sort_by }}">
+                                    <button class="danger-btn" type="submit">Delete Everything</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <section class="todo-list" aria-label="To-do items">
+                        {% for todo in todos %}
+                            <article class="todo-item {% if todo.done %}done{% endif %}">
+                                <a class="toggle-link" href="{{ url_for('toggle_todo', id=todo.id, filter=filter, q=search_query, sort=sort_by) }}" aria-label="{{ 'Mark as not done' if todo.done else 'Mark as done' }}" title="{{ 'Mark as not done' if todo.done else 'Mark as done' }}">&#10003;</a>
+
+                                <div>
+                                    <div class="todo-top">
+                                        <h2 class="task-title">{{ todo.task }}</h2>
+                                        <span class="meta-chip priority-{{ todo.priority }}">{{ todo.priority|title }}</span>
+                                        <span class="meta-chip meta-muted">{{ todo.category }}</span>
+                                        <span class="meta-chip meta-muted">Created {{ todo.created }}</span>
+                                        {% if todo.due_date %}
+                                            <span class="meta-chip meta-muted">Due {{ todo.due_date }}</span>
+                                        {% endif %}
+                                    </div>
+
+                                    <form method="post" action="{{ url_for('edit_todo', id=todo.id) }}" class="task-edit">
+                                        <input type="hidden" name="filter" value="{{ filter }}">
+                                        <input type="hidden" name="q" value="{{ search_query }}">
+                                        <input type="hidden" name="sort" value="{{ sort_by }}">
+                                        <input type="text" name="task" value="{{ todo.task }}" aria-label="Edit task {{ todo.id }}">
+                                        <div class="edit-meta form-row">
+                                            <input type="text" name="category" value="{{ todo.category }}" aria-label="Edit category {{ todo.id }}">
+                                            <input type="date" name="due_date" value="{{ todo.due_date }}" aria-label="Edit due date {{ todo.id }}">
+                                            <select name="priority" aria-label="Edit priority {{ todo.id }}">
+                                                <option value="high" {% if todo.priority == 'high' %}selected{% endif %}>High</option>
+                                                <option value="medium" {% if todo.priority == 'medium' %}selected{% endif %}>Medium</option>
+                                                <option value="low" {% if todo.priority == 'low' %}selected{% endif %}>Low</option>
+                                            </select>
+                                            <button class="primary-btn" type="submit">Save</button>
+                                        </div>
+                                    </form>
+                                </div>
+
+                                <div class="icon-stack">
+                                    <a class="icon-link delete-link" href="{{ url_for('delete_todo', id=todo.id, filter=filter, q=search_query, sort=sort_by) }}" aria-label="Delete task" title="Delete task">&times;</a>
+                                </div>
+                            </article>
+                        {% else %}
+                            <div class="empty">
+                                <strong>No tasks match this view.</strong>
+                                Add a task, change the filter, or clear the search to bring items back.
+                            </div>
+                        {% endfor %}
+                    </section>
+                </div>
+
+                <aside class="side-column">
+                    <div class="panel focus-panel">
+                        <h2 class="focus-title">Focus List
+                            <span class="focus-total-badge">{{ focus_list.total }}</span>
+                        </h2>
+
+                        {% if focus_list.total == 0 %}
+                            <div class="focus-empty">
+                                All caught up! No pending tasks.
+                            </div>
+                        {% else %}
+                            {% if focus_list.high %}
+                            <div class="focus-group focus-high">
+                                <div class="focus-group-header">
+                                    <span class="priority-dot dot-high"></span>
+                                    HIGH
+                                    <span class="focus-count">{{ focus_list.high|length }}</span>
+                                </div>
+                                {% for task in focus_list.high %}
+                                <div class="focus-card">
+                                    <div class="focus-card-main">
+                                        <span class="focus-task-name">{{ task.task }}</span>
+                                        <span class="focus-category">{{ task.category }}</span>
+                                    </div>
+                                    <div class="focus-card-meta">
+                                        {% if task.due_date %}
+                                            <span class="focus-due {{ 'overdue' if task.due_date < today }}">{{ task.due_date }}</span>
+                                        {% endif %}
+                                        <a href="{{ url_for('toggle_todo', id=task.id, filter=filter, q=search_query, sort=sort_by) }}" class="focus-done-btn">Done</a>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+
+                            {% if focus_list.medium %}
+                            <div class="focus-group focus-medium">
+                                <div class="focus-group-header">
+                                    <span class="priority-dot dot-medium"></span>
+                                    MEDIUM
+                                    <span class="focus-count">{{ focus_list.medium|length }}</span>
+                                </div>
+                                {% for task in focus_list.medium %}
+                                <div class="focus-card">
+                                    <div class="focus-card-main">
+                                        <span class="focus-task-name">{{ task.task }}</span>
+                                        <span class="focus-category">{{ task.category }}</span>
+                                    </div>
+                                    <div class="focus-card-meta">
+                                        {% if task.due_date %}
+                                            <span class="focus-due {{ 'overdue' if task.due_date < today }}">{{ task.due_date }}</span>
+                                        {% endif %}
+                                        <a href="{{ url_for('toggle_todo', id=task.id, filter=filter, q=search_query, sort=sort_by) }}" class="focus-done-btn">Done</a>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+
+                            {% if focus_list.low %}
+                            <div class="focus-group focus-low">
+                                <div class="focus-group-header">
+                                    <span class="priority-dot dot-low"></span>
+                                    LOW
+                                    <span class="focus-count">{{ focus_list.low|length }}</span>
+                                </div>
+                                {% for task in focus_list.low %}
+                                <div class="focus-card">
+                                    <div class="focus-card-main">
+                                        <span class="focus-task-name">{{ task.task }}</span>
+                                        <span class="focus-category">{{ task.category }}</span>
+                                    </div>
+                                    <div class="focus-card-meta">
+                                        {% if task.due_date %}
+                                            <span class="focus-due {{ 'overdue' if task.due_date < today }}">{{ task.due_date }}</span>
+                                        {% endif %}
+                                        <a href="{{ url_for('toggle_todo', id=task.id, filter=filter, q=search_query, sort=sort_by) }}" class="focus-done-btn">Done</a>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </aside>
+            </div>
+        </section>
+    </main>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
