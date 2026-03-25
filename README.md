@@ -70,4 +70,4 @@ taskflow-board/
 - JSON file persistence
 
 ## License
-MIT
+VJ
